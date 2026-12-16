@@ -28,6 +28,12 @@ _LINE_PLOTS = [
     ),
 ]
 
+# top-level keys a file needs to be plotted; a file without them is skipped, not fatal to the module
+_REQUIRED_KEYS = ["summary", "breakdowns", "substitutions"]
+# summary fields the general stats table is built from
+# bins of a breakdown that are not positions along its axis, so left out of its line plot
+_NON_POSITION_BINS = {"unknown"}
+
 # summary fields that should be 0; a sample with more is highlighted in the table
 _CHECKS = ["overlap_bases", "low_quality_bases", "spot_check_disagreements"]
 
@@ -53,6 +59,13 @@ class MultiqcModule(BaseMultiqcModule):
             except ValueError as e:
                 log.error(f"[duplex_errors] Failed to read {f['fn']}: {e}")
                 continue
+            if not isinstance(d, dict) or any(
+                not isinstance(d.get(k), (dict, list)) for k in _REQUIRED_KEYS
+            ):
+                log.warning(
+                    f"[duplex_errors] Skipping {f['fn']}: not a duplex_errors_summary.py JSON"
+                )
+                continue
             sample = self.clean_s_name(d.get("sample") or f["s_name"], f)
             if sample in self._data:
                 log.debug(
@@ -72,10 +85,10 @@ class MultiqcModule(BaseMultiqcModule):
         self.general_stats_addcols(
             {
                 s: {
-                    "error_rate": v["error_rate"],
-                    "error_rate_ci": f"{_rate_format(v['error_rate_lo'])}–{_rate_format(v['error_rate_hi'])}",
-                    "error_rate_site_allele": v["error_rate_site_allele"],
-                    "duplex_bases": v["duplex_bases"],
+                    "error_rate": v.get("error_rate"),
+                    "error_rate_ci": f"{_rate_format(v.get('error_rate_lo'))}–{_rate_format(v.get('error_rate_hi'))}",
+                    "error_rate_site_allele": v.get("error_rate_site_allele"),
+                    "duplex_bases": v.get("duplex_bases"),
                 }
                 for s, v in summaries.items()
             },
@@ -114,7 +127,8 @@ class MultiqcModule(BaseMultiqcModule):
                 self.add_section(
                     name=f"Error rate by {name.lower()}",
                     anchor=f"duplex_errors_{key}",
-                    description=f"Duplex error rate per bin of {name.lower()} (bins with no bases are left out).",
+                    description=f"Duplex error rate per bin of {name.lower()} (bins with no bases or no mismatches are left out, "
+                    "as the axis is logarithmic).",
                     plot=plot,
                 )
 
@@ -125,10 +139,14 @@ class MultiqcModule(BaseMultiqcModule):
             "from G>A, as fgbio's a/b strand labels carry no genomic strand).",
             plot=bargraph.plot(
                 {
-                    s: {r["bin"]: r["rate"] or 0 for r in d["substitutions"]}
+                    s: {
+                        r["bin"]: r["rate"]
+                        for r in d["substitutions"]
+                        if r.get("rate") is not None
+                    }
                     for s, d in self._data.items()
                 },
-                [r["bin"] for r in next(iter(self._data.values()))["substitutions"]],
+                self._substitution_classes(),
                 pconfig={
                     "id": "duplex_errors_substitutions_plot",
                     "title": "Duplex error rate: substitution classes",
@@ -148,13 +166,39 @@ class MultiqcModule(BaseMultiqcModule):
             plot=self._summary_table(summaries),
         )
 
+    def _substitution_classes(self):
+        """Substitution classes over all samples, in the order they first appear."""
+        classes = {}
+        for d in self._data.values():
+            for r in d["substitutions"]:
+                classes.setdefault(r["bin"], None)
+        return list(classes)
+
+    def _bin_order(self, key):
+        """Position bins of a breakdown over all samples, in the order they first appear."""
+        order = {}
+        for d in self._data.values():
+            for r in d["breakdowns"].get(key, []):
+                if r["bin"] not in _NON_POSITION_BINS:
+                    order.setdefault(r["bin"], None)
+        return list(order)
+
     def _rate_plot(self, key, name, xlab):
+        order = self._bin_order(key)
         data = {}
         for s, d in self._data.items():
             rows = d["breakdowns"].get(key, [])
-            points = {r["bin"]: r["rate"] for r in rows if r["bases"] and r["rate"]}
+            points = {
+                r["bin"]: r["rate"]
+                for r in rows
+                if r["bin"] not in _NON_POSITION_BINS
+                and r.get("bases")
+                and r.get("rate")
+            }
             if points:
-                data[s] = points
+                # every sample gets every bin, None for a gap: MultiQC takes the x-axis order from the
+                # first sample, so a bin it lacks would move to the end for all the others
+                data[s] = {b: points.get(b) for b in order}
         if not data:
             return None
         return linegraph.plot(

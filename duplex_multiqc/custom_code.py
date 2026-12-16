@@ -46,4 +46,3 @@ def execute():
                     pattern_name
                 )
             )
-
