@@ -31,7 +31,9 @@ def execute():
                 "contents_re": "(?i)^sample\\tmetric\\tvalue",
                 "num_lines": 1,
             },
-        ]
+        ],
+        # per-base duplex error rate (bin/duplex_errors_summary.py of the duplex-seq pipeline)
+        "duplex_errors": {"fn": "*.duplex_errors.json"},
     }
 
     for pattern_name, pattern in search_patterns.items():

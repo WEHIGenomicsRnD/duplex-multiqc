@@ -106,3 +106,27 @@ def test_groups_on_target_coverage_and_plots_ratio(tmp_path):
     assert "duplex_seq_on_target_coverage_raw_plot" not in anchors
     assert "duplex_seq_on_target_coverage_duplex_plot" not in anchors
     assert "duplex_seq_on_target_duplex_ratio_plot" in anchors
+
+
+def test_duplex_errors_module(tmp_path):
+    """The error-rate JSON of the duplex-seq pipeline (bin/duplex_errors_summary.py) gives its sections."""
+    fixtures_dir = Path(__file__).parent
+    shutil.copy(fixtures_dir / "synthetic.duplex_errors.json", tmp_path / "synthetic.duplex_errors.json")
+
+    multiqc.reset()
+    multiqc.parse_logs(str(tmp_path), run_modules=["duplex_errors"], quiet=True)
+    assert len(report.modules) == 1
+    module = report.modules[0]
+
+    assert module._data["synthetic"]["summary"]["duplex_bases"] == 25459
+    anchors = [str(s.anchor) for s in module.sections]
+    assert anchors[:2] == ["duplex_errors_family", "duplex_errors_weak_depth"]
+    assert "duplex_errors_substitutions" in anchors
+    assert "duplex_errors_summary" in anchors
+
+
+def test_duplex_errors_ignores_other_json(tmp_path):
+    (tmp_path / "other.json").write_text('{"sample": "x"}')
+    multiqc.reset()
+    multiqc.parse_logs(str(tmp_path), run_modules=["duplex_errors"], quiet=True)
+    assert not report.modules
