@@ -5,9 +5,12 @@ This file defines hooks and utility functions for the MultiQC plugin.
 
 import logging
 import importlib.metadata
-from multiqc import config
+from multiqc import config, report
 
 log = logging.getLogger("multiqc")
+
+# report order of the plugin's modules: duplex sequencing metrics, then the error rate
+MODULE_ORDER = ["duplex_seq", "duplex_errors"]
 
 
 def execute():
@@ -46,3 +49,10 @@ def execute():
                     pattern_name
                 )
             )
+
+    # Modules missing from module_order run in entry point order, which is alphabetical
+    # (duplex_errors first). This hook runs after the config is loaded, so set report.module_order
+    # directly, unless the user's config already places either module.
+    placed = {list(m)[0] for m in report.module_order + report.top_modules}
+    if not placed.intersection(MODULE_ORDER):
+        report.module_order[:0] = [{m: {}} for m in MODULE_ORDER]

@@ -217,3 +217,19 @@ def test_duplex_errors_substitution_classes_union(tmp_path):
     module = _run_duplex_errors(tmp_path)[0]
 
     assert module._substitution_classes() == [r["bin"] for r in b["substitutions"]]
+
+
+def test_duplex_seq_comes_before_duplex_errors(tmp_path):
+    fixtures_dir = Path(__file__).parent
+    shutil.copy(
+        fixtures_dir / "NanoMB1Rep1_test_10k.csv", tmp_path / "NanoMB1Rep1_test_10k.csv"
+    )
+    shutil.copy(
+        fixtures_dir / "synthetic.duplex_errors.json",
+        tmp_path / "synthetic.duplex_errors.json",
+    )
+
+    multiqc.reset()
+    multiqc.parse_logs(str(tmp_path), quiet=True)
+
+    assert [m.anchor for m in report.modules] == ["duplex_metrics", "duplex_errors"]
