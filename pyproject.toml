@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "duplex_multiqc"
-version = "0.1.0"
+version = "0.1.2"
 description = "A MultiQC plugin for parsing and visualising duplex sequencing QC metrics"
 dependencies = [
     "multiqc==1.35",
@@ -28,10 +28,12 @@ packages = [
   "duplex_multiqc",
   "duplex_multiqc.modules",
   "duplex_multiqc.modules.duplex_seq",
+  "duplex_multiqc.modules.duplex_errors",
 ]
 
 [project.entry-points."multiqc.modules.v1"]
 duplex_seq = "duplex_multiqc.modules.duplex_seq:MultiqcModule"
+duplex_errors = "duplex_multiqc.modules.duplex_errors:MultiqcModule"
 
 [project.entry-points."multiqc.hooks.v1"]
 execution_start = "duplex_multiqc.custom_code:execute"
