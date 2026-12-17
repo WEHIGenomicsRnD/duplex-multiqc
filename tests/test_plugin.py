@@ -175,9 +175,34 @@ def test_duplex_errors_skips_malformed_file(tmp_path, content):
     assert list(modules[0]._data) == ["synthetic"]
 
 
+def test_duplex_errors_summary_table_interval_columns(tmp_path):
+    """The interval is labelled CI (it may be the Poisson one), with the method and block count beside it."""
+    shutil.copy(
+        Path(__file__).parent / "synthetic.duplex_errors.json",
+        tmp_path / "synthetic.duplex_errors.json",
+    )
+
+    _run_duplex_errors(tmp_path)
+
+    headers = (
+        report.plot_by_id["duplex_errors_summary_table"].datasets[0].header_by_metric
+    )
+    assert headers["error_rate_lo"].title == "CI low"
+    assert headers["error_rate_hi"].title == "CI high"
+    assert headers["error_rate_interval"].title == "Interval"
+    assert headers["bootstrap_blocks"].title == "Bootstrap blocks"
+
+
 def test_duplex_errors_tolerates_missing_summary_fields(tmp_path):
     d = _synthetic()
-    for k in ["error_rate_site_allele", "error_rate_lo", "error_rate_hi"]:
+    # error_rate_interval and bootstrap_blocks are missing in files of older pipeline versions
+    for k in [
+        "error_rate_site_allele",
+        "error_rate_lo",
+        "error_rate_hi",
+        "error_rate_interval",
+        "bootstrap_blocks",
+    ]:
         del d["summary"][k]
     (tmp_path / "old.duplex_errors.json").write_text(json.dumps(d))
 

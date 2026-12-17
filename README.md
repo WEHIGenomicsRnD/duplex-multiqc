@@ -23,8 +23,8 @@ tool that has been integrated into the WEHI Genomics R&D
     `paired_families`, `paired_and_gt1`, `total_families`
 - Adds all metrics to the MultiQC general statistics table
 - A **Duplex Error Rate** section (module `duplex_errors`) from the `<sample>.duplex_errors.json` files of the
-  pipeline's `bin/duplex_errors_summary.py` (run with `--negative_space_bed`): the error rate and its block-bootstrap
-  interval in the general statistics table, line plots of the rate by family size, weaker-strand depth, read cycle and
+  pipeline's `bin/duplex_errors_summary.py` (run with `--negative_space_bed`): the error rate and its interval (block
+  bootstrap, or Poisson for a negative space too small to bootstrap) in the general statistics table, line plots of the rate by family size, weaker-strand depth, read cycle and
   distance from the fragment end, a bar plot of the 12 substitution classes, and a summary table that highlights failed
   checks (mate-overlap bases, low-quality bases, spot-check disagreements)
 

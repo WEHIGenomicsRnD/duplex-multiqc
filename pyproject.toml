@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "duplex_multiqc"
-version = "0.1.2"
+version = "0.1.3"
 description = "A MultiQC plugin for parsing and visualising duplex sequencing QC metrics"
 dependencies = [
     "multiqc==1.35",

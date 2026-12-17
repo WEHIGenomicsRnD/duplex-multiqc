@@ -101,7 +101,9 @@ class MultiqcModule(BaseMultiqcModule):
                 },
                 "error_rate_ci": {
                     "title": "Error rate CI",
-                    "description": "Block-bootstrap interval of the error rate (resampling 1 kb negative-space blocks)",
+                    "description": "Interval of the error rate: the block bootstrap (resampling 1 kb negative-space blocks) "
+                    "widened to at least the Poisson interval, or the Poisson interval for a negative space too small to "
+                    "bootstrap (the Interval column of the summary table says which)",
                     "scale": False,
                 },
                 "error_rate_site_allele": {
@@ -161,8 +163,10 @@ class MultiqcModule(BaseMultiqcModule):
         self.add_section(
             name="Summary",
             anchor="duplex_errors_summary",
-            description="Error rates with their intervals and the checks of the scan. Mate-overlap bases, "
-            "low-quality bases and spot-check disagreements should all be 0 and are highlighted otherwise.",
+            description="Error rates with their intervals and the checks of the scan. The CI is the block-bootstrap "
+            "interval, never narrower than the Poisson one, or the Poisson interval when the negative space has too "
+            "few 1 kb blocks to bootstrap (Interval). Mate-overlap bases, low-quality bases and spot-check "
+            "disagreements should all be 0 and are highlighted otherwise.",
             plot=self._summary_table(summaries),
         )
 
@@ -220,8 +224,11 @@ class MultiqcModule(BaseMultiqcModule):
             "duplex_bases": ("Duplex bases", "{:,.0f}"),
             "mismatches": ("Mismatches", "{:,.0f}"),
             "error_rate": ("Error rate", "{:.2e}"),
-            "error_rate_lo": ("Bootstrap low", "{:.2e}"),
-            "error_rate_hi": ("Bootstrap high", "{:.2e}"),
+            "error_rate_lo": ("CI low", "{:.2e}"),
+            "error_rate_hi": ("CI high", "{:.2e}"),
+            # bootstrap or poisson, and the blocks that had bases (missing in files of older pipeline versions)
+            "error_rate_interval": ("Interval", None),
+            "bootstrap_blocks": ("Bootstrap blocks", "{:,.0f}"),
             "error_rate_poisson_lo": ("Poisson low", "{:.2e}"),
             "error_rate_poisson_hi": ("Poisson high", "{:.2e}"),
             "error_rate_site_allele": ("Site-allele rate", "{:.2e}"),
@@ -235,7 +242,9 @@ class MultiqcModule(BaseMultiqcModule):
         }
         headers = {}
         for k, (title, fmt) in fields.items():
-            headers[k] = {"title": title, "format": fmt, "scale": False}
+            headers[k] = {"title": title, "scale": False}
+            if fmt:
+                headers[k]["format"] = fmt
             if k in _CHECKS:
                 headers[k]["cond_formatting_rules"] = {"fail": [{"gt": 0}]}
                 headers[k]["cond_formatting_colours"] = [{"fail": "#d9534f"}]
