@@ -1,0 +1,91 @@
+{
+ "tool": "duplex_recurrence",
+ "pipeline_version": "0.3.0",
+ "duplex_errors_version": "0.2.0",
+ "params": {
+  "min_samples": 2,
+  "alpha": 0.01,
+  "max_vaf": 0.05
+ },
+ "samples": {
+  "S1": {
+   "excludelist_source": true,
+   "duplex_bases": 12394832,
+   "mismatches": 7337,
+   "error_rate": 0.0005919402538090068,
+   "alt_molecules": 7337,
+   "site_alleles": 4879,
+   "share_recurrent": 0.5472263868065967,
+   "observed_over_expected_k2": 0.9966361841766218,
+   "error_rate_after_exclusion": null,
+   "by_k": [
+    {
+     "k": "1",
+     "observed": 4879,
+     "expected_ref": 5595.675668837011,
+     "ratio_ref": 0.8719233009110475,
+     "ratio_ref_lo": 0.8476271165116043,
+     "ratio_ref_hi": 0.8967392272523759,
+     "expected_ref_after": null,
+     "ratio_ref_after": null,
+     "expected_context": 4863.803126718798,
+     "ratio_context": 1.0031244836366258,
+     "ratio_context_lo": 0.975172372017902,
+     "ratio_context_hi": 1.0316745444861284,
+     "expected_context_after": null,
+     "ratio_context_after": null
+    },
+    {
+     "k": "2",
+     "observed": 1557,
+     "expected_ref": 1398.077947485429,
+     "ratio_ref": 1.1136718112179702,
+     "ratio_ref_lo": 1.0590350597932037,
+     "ratio_ref_hi": 1.1703964658104884,
+     "expected_ref_after": null,
+     "ratio_ref_after": null,
+     "expected_context": 1562.255138555226,
+     "ratio_context": 0.9966361841766218,
+     "ratio_context_lo": 0.9477412019140884,
+     "ratio_context_hi": 1.0473996521322269,
+     "expected_context_after": null,
+     "ratio_context_after": null
+    },
+    {
+     "k": "3",
+     "observed": 538,
+     "expected_ref": 282.18574287345365,
+     "ratio_ref": 1.9065456479892622,
+     "ratio_ref_lo": 1.7488247518298434,
+     "ratio_ref_hi": 2.0746720665571186,
+     "expected_ref_after": null,
+     "ratio_ref_after": null,
+     "expected_context": 554.6109605901854,
+     "ratio_context": 0.9700493467123171,
+     "ratio_context_lo": 0.889801044006487,
+     "ratio_context_hi": 1.0555919733306907,
+     "expected_context_after": null,
+     "ratio_context_after": null
+    },
+    {
+     "k": "4+",
+     "observed": 215,
+     "expected_ref": 50.737114878680494,
+     "ratio_ref": 4.237529085248441,
+     "ratio_ref_lo": 3.68999773631227,
+     "ratio_ref_hi": 4.843409368778957,
+     "expected_ref_after": null,
+     "ratio_ref_after": null,
+     "expected_context": 213.16392289470923,
+     "ratio_context": 1.0086134514713248,
+     "ratio_context_lo": 0.8782904560347319,
+     "ratio_context_hi": 1.1528246159627917,
+     "expected_context_after": null,
+     "ratio_context_after": null
+    }
+   ]
+  }
+ },
+ "run": null,
+ "run_skipped": "one sample: recurrence across samples needs two or more"
+}

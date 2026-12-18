@@ -9,8 +9,8 @@ from multiqc import config, report
 
 log = logging.getLogger("multiqc")
 
-# report order of the plugin's modules: duplex sequencing metrics, then the error rate
-MODULE_ORDER = ["duplex_seq", "duplex_errors"]
+# report order of the plugin's modules: duplex sequencing metrics, the error rate, then its recurrence
+MODULE_ORDER = ["duplex_seq", "duplex_errors", "duplex_recurrence"]
 
 
 def execute():
@@ -37,6 +37,8 @@ def execute():
         ],
         # per-base duplex error rate (bin/duplex_errors_summary.py of the duplex-seq pipeline)
         "duplex_errors": {"fn": "*.duplex_errors.json"},
+        # recurrence of the duplex errors within and across samples (bin/duplex_recurrence.py, one file per run)
+        "duplex_recurrence": {"fn": "duplex_recurrence.json"},
     }
 
     for pattern_name, pattern in search_patterns.items():

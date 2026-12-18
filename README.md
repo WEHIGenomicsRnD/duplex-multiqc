@@ -27,6 +27,13 @@ tool that has been integrated into the WEHI Genomics R&D
   bootstrap, or Poisson for a negative space too small to bootstrap) in the general statistics table, line plots of the rate by family size, weaker-strand depth, read cycle and
   distance from the fragment end, a bar plot of the 12 substitution classes, and a summary table that highlights failed
   checks (mate-overlap bases, low-quality bases, spot-check disagreements)
+- A **Duplex Error Recurrence** section (module `duplex_recurrence`) from the run's `duplex_recurrence.json` of the
+  pipeline's `bin/duplex_recurrence.py` (also with `--negative_space_bed`): per sample, observed over expected
+  site-alleles with k or more supporting molecules under independent errors (a line plot against k, by trinucleotide
+  context or by reference base, with a reference line at 1, and a table with the intervals), and in the general
+  statistics the ratio at k = 2, the share of errors at recurrent site-alleles and the error rate after exclusion
+  (hidden). With two or more samples, a bar plot of the site-alleles found in exactly m samples against chance, and a
+  table of the 50 site-alleles with the smallest recurrence p-values with their excludelist status
 
 ---
 
@@ -148,7 +155,8 @@ Additional data files are saved in `multiqc_data/`.
 # With uv
 uv run pytest tests/
 
-# With pip-installed environment
+# With pip-installed environment (the pytest launcher: `python -m pytest` puts the checkout's stale
+# duplex_multiqc.egg-info, if any, on the path, which hides newly added modules)
 pytest tests/
 ```
 
@@ -161,8 +169,12 @@ duplex_multiqc/
     duplex_seq/
       duplex_seq.py           # Main module: parsing and plot generation
       __init__.py
+    duplex_errors/            # Duplex error rate (<sample>.duplex_errors.json)
+    duplex_recurrence/        # Duplex error recurrence (duplex_recurrence.json)
 tests/
   *_test_10k.csv              # Sample test fixtures (CSV)
+  synthetic.duplex_errors.json
+  duplex_recurrence*.json     # bin/duplex_recurrence.py on simulated runs (six samples; one sample)
   test_plugin.py              # pytest test suite
 pyproject.toml
 ```

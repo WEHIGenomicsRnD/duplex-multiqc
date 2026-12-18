@@ -258,3 +258,145 @@ def test_duplex_seq_comes_before_duplex_errors(tmp_path):
     multiqc.parse_logs(str(tmp_path), quiet=True)
 
     assert [m.anchor for m in report.modules] == ["duplex_metrics", "duplex_errors"]
+
+
+# ---- duplex_recurrence: duplex_recurrence.json of bin/duplex_recurrence.py (one per run) ----
+
+
+def _recurrence(name="duplex_recurrence.json"):
+    return json.loads((Path(__file__).parent / name).read_text())
+
+
+def _run_duplex_recurrence(data_dir: Path):
+    multiqc.reset()
+    multiqc.parse_logs(str(data_dir), run_modules=["duplex_recurrence"], quiet=True)
+    return report.modules
+
+
+def test_duplex_recurrence_module(tmp_path):
+    """A run of six samples: per-sample sections, the chance plot and the site-allele table."""
+    (tmp_path / "duplex_recurrence.json").write_text(json.dumps(_recurrence()))
+
+    modules = _run_duplex_recurrence(tmp_path)
+
+    assert len(modules) == 1
+    module = modules[0]
+    assert sorted(module._samples) == ["S1", "S2", "S3", "S4", "S5", "S6"]
+    anchors = [str(s.anchor) for s in module.sections]
+    assert anchors == [
+        "duplex_recurrence_by_k",
+        "duplex_recurrence_by_sample",
+        "duplex_recurrence_chance",
+        "duplex_recurrence_site_alleles",
+    ]
+    # observed over expected: two datasets (by context, by reference base), one line per sample, k in order,
+    # and the reference line at 1
+    plot = report.plot_by_id["duplex_recurrence_by_k_plot"]
+    assert len(plot.datasets) == 2
+    for line in plot.datasets[0].lines:
+        assert [x for x, _ in line.pairs] == ["1", "2", "3", "4+"]
+    assert plot.pconfig.y_lines[0].value == 1
+    # m = 1 .. 6, observed and expected
+    chance = report.plot_by_id["duplex_recurrence_chance_plot"]
+    assert [c.name for c in chance.datasets[0].cats] == [
+        "Observed",
+        "Expected by chance",
+    ]
+    # bar plots keep their rows bottom-up: m = 1 is drawn first, at the top
+    assert chance.datasets[0].samples[::-1] == [f"m = {m}" for m in range(1, 7)]
+    # the site-allele table: at most 50 rows, the statuses of the fixture's planted artefact and variant
+    table_rows = (
+        report.plot_by_id["duplex_recurrence_site_alleles_table"]
+        .datasets[0]
+        .all_samples
+    )
+    assert 0 < len(table_rows) <= 50
+    statuses = {
+        r["site_allele"]: r["status"] for r in _recurrence()["run"]["top_site_alleles"]
+    }
+    assert (
+        "excluded" in statuses.values() and "possible_real_variant" in statuses.values()
+    )
+
+
+def test_duplex_recurrence_general_stats(tmp_path):
+    (tmp_path / "duplex_recurrence.json").write_text(json.dumps(_recurrence()))
+
+    _run_duplex_recurrence(tmp_path)
+
+    columns = set(report.general_stats_headers["duplex_recurrence"])
+    assert columns == {
+        "observed_over_expected_k2",
+        "share_recurrent",
+        "error_rate_after_exclusion",
+    }
+    assert report.general_stats_headers["duplex_recurrence"][
+        "error_rate_after_exclusion"
+    ]["hidden"]
+
+
+def test_duplex_recurrence_one_sample(tmp_path):
+    """Without the run-level part only the per-sample sections and a note are shown."""
+    (tmp_path / "duplex_recurrence.json").write_text(
+        json.dumps(_recurrence("duplex_recurrence_one_sample.json"))
+    )
+
+    module = _run_duplex_recurrence(tmp_path)[0]
+
+    anchors = [str(s.anchor) for s in module.sections]
+    assert anchors == [
+        "duplex_recurrence_by_k",
+        "duplex_recurrence_by_sample",
+        "duplex_recurrence_run_skipped",
+    ]
+    assert "one sample" in module.sections[-1].description
+    assert "duplex_recurrence_chance_plot" not in report.plot_by_id
+
+
+def test_duplex_recurrence_ratios_on_a_log_axis(tmp_path):
+    """Ratios of 0 or missing (no expectation) are gaps, not points, on the log axis."""
+    d = _recurrence()
+    rows = d["samples"]["S1"]["by_k"]
+    rows[2]["ratio_context"] = 0
+    rows[3]["ratio_context"] = None
+    (tmp_path / "duplex_recurrence.json").write_text(json.dumps(d))
+
+    _run_duplex_recurrence(tmp_path)
+
+    lines = report.plot_by_id["duplex_recurrence_by_k_plot"].datasets[0].lines
+    s1 = dict(next(line for line in lines if line.name == "S1").pairs)
+    assert s1["3"] is None and s1["4+"] is None and s1["1"] > 0
+
+
+def test_duplex_recurrence_ignores_other_json(tmp_path):
+    (tmp_path / "duplex_recurrence.json").write_text(
+        '{"tool": "something_else", "samples": {}}'
+    )
+    (tmp_path / "other.json").write_text(json.dumps(_recurrence()))
+    assert not _run_duplex_recurrence(tmp_path)
+
+
+def test_duplex_recurrence_skips_malformed_file(tmp_path):
+    (tmp_path / "duplex_recurrence.json").write_text("[]")
+    assert not _run_duplex_recurrence(tmp_path)
+
+
+def test_duplex_recurrence_comes_after_duplex_errors(tmp_path):
+    fixtures_dir = Path(__file__).parent
+    shutil.copy(
+        fixtures_dir / "NanoMB1Rep1_test_10k.csv", tmp_path / "NanoMB1Rep1_test_10k.csv"
+    )
+    shutil.copy(
+        fixtures_dir / "synthetic.duplex_errors.json",
+        tmp_path / "synthetic.duplex_errors.json",
+    )
+    (tmp_path / "duplex_recurrence.json").write_text(json.dumps(_recurrence()))
+
+    multiqc.reset()
+    multiqc.parse_logs(str(tmp_path), quiet=True)
+
+    assert [m.anchor for m in report.modules] == [
+        "duplex_metrics",
+        "duplex_errors",
+        "duplex_recurrence",
+    ]
