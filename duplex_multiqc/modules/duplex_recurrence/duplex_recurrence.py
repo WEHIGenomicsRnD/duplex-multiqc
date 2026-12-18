@@ -10,6 +10,7 @@ with the smallest recurrence p-values with their excludelist status.
 import json
 import logging
 import math
+import os
 
 from multiqc.base_module import BaseMultiqcModule, ModuleNoSamplesFound
 from multiqc.plots import bargraph, linegraph, table
@@ -33,16 +34,29 @@ def _positive(v):
     return v if _finite(v) and v > 0 else None
 
 
+def _is_list_of_dicts(v):
+    return isinstance(v, list) and all(isinstance(r, dict) for r in v)
+
+
 def _is_recurrence_json(d):
+    run = d.get("run") if isinstance(d, dict) else None
     return (
         isinstance(d, dict)
         and d.get("tool") == "duplex_recurrence"
         and isinstance(d.get("samples"), dict)
         and all(
-            isinstance(s, dict) and isinstance(s.get("by_k"), list)
+            isinstance(s, dict) and _is_list_of_dicts(s.get("by_k"))
             for s in d["samples"].values()
         )
-        and (d.get("run") is None or isinstance(d.get("run"), dict))
+        # the run-level lists may be null or missing (drawn empty), but not hold anything other than rows
+        and (
+            run is None
+            or isinstance(run, dict)
+            and all(
+                _is_list_of_dicts(run.get(k) or [])
+                for k in ("chance", "top_site_alleles")
+            )
+        )
     )
 
 
@@ -60,8 +74,10 @@ class MultiqcModule(BaseMultiqcModule):
         self._samples = {}
         self._run = None
         self._run_skipped = None
+        run_file = None
         n_files = 0
         for f in self.find_log_files("duplex_recurrence"):
+            path = os.path.join(f["root"], f["fn"])
             try:
                 d = json.loads(f["f"])
             except ValueError as e:
@@ -76,19 +92,22 @@ class MultiqcModule(BaseMultiqcModule):
             for name, s in d["samples"].items():
                 sample = self.clean_s_name(name, f)
                 if sample in self._samples:
-                    log.debug(
-                        f"[duplex_recurrence] Duplicate sample name found, overwriting: {sample}"
+                    # likely two runs with the same sample names: their results would mix without notice
+                    log.warning(
+                        f"[duplex_recurrence] Sample {sample} is in more than one file, using the one in {path}"
                     )
                 self._samples[sample] = s
                 self.add_data_source(f, sample)
-            # the run-level part belongs to one run: with several files, the last one is shown
+            # the run-level part belongs to one run: with several files, the last one that has it is shown
+            # (or the first file's reason for skipping it, if none has it)
             if n_files == 1 or d.get("run") is not None:
                 self._run = d.get("run")
                 self._run_skipped = d.get("run_skipped")
+                run_file = path
         if n_files > 1:
             log.warning(
                 f"[duplex_recurrence] {n_files} duplex_recurrence.json files: the per-sample results are merged, "
-                "but the recurrence across samples is shown for one run only"
+                f"but the recurrence across samples is shown for one run only, from {run_file}"
             )
 
         self._samples = self.ignore_samples(self._samples)
@@ -136,7 +155,7 @@ class MultiqcModule(BaseMultiqcModule):
             name="Recurrence across samples",
             anchor="duplex_recurrence_chance",
             description=f"Site-alleles with errors in exactly m samples, observed and expected by chance (independent errors "
-            f"at each sample's rate and depth, summed over the {run.get('tested', 0):,} site-alleles tested). "
+            f"at each sample's rate and depth, summed over the {_fmt_count(run.get('tested'))} site-alleles tested). "
             + _CONSERVATIVE,
             plot=self._chance_plot(run),
         )
@@ -146,8 +165,8 @@ class MultiqcModule(BaseMultiqcModule):
             description=f"The site-alleles with the smallest recurrence p-values. Excluded: recurrent in enough excludelist "
             f"source samples, beyond chance (p-value over the sources below {_fmt_p(run.get('p_value_cut'))}) and at a "
             "low alt fraction in every carrier; their positions are in excludelist.bed "
-            f"({run.get('excluded_positions', 0)} positions). Possible real variant: recurrent, but at a high alt fraction "
-            f"or flagged germline ({run.get('possible_real_variants', 0)}). Use the excludelist with "
+            f"({_fmt_count(run.get('excluded_positions'))} positions). Possible real variant: recurrent, but at a high "
+            f"alt fraction or flagged germline ({_fmt_count(run.get('possible_real_variants'))}). Use the excludelist with "
             "--error_excludelist_bed on later runs with the same panel and chemistry.",
             plot=self._site_allele_table(run),
         )
@@ -251,7 +270,8 @@ class MultiqcModule(BaseMultiqcModule):
                 "site_alleles",
             ):
                 row[key] = d.get(key)
-            row["excludelist_source"] = "yes" if d.get("excludelist_source") else "no"
+            # not yes/no: MultiQC's default table rules would badge "no" red, as a failed check
+            row["excludelist_source"] = "source" if d.get("excludelist_source") else "–"
             rows[s] = row
         for k in _K_LABELS:
             headers[f"observed_{k}"] = {
@@ -295,7 +315,11 @@ class MultiqcModule(BaseMultiqcModule):
             "format": "{:,.0f}",
             "scale": False,
         }
-        headers["excludelist_source"] = {"title": "Excludelist source", "scale": False}
+        headers["excludelist_source"] = {
+            "title": "Excludelist source",
+            "description": "Whether the sample's errors were used to choose the excludelisted positions",
+            "scale": False,
+        }
         return table.plot(
             rows,
             headers,
@@ -307,7 +331,9 @@ class MultiqcModule(BaseMultiqcModule):
 
     def _chance_plot(self, run):
         data = {}
-        for c in run.get("chance", []):
+        for c in run.get("chance") or []:
+            if c.get("m") is None:
+                continue
             data[f"m = {c['m']}"] = {
                 "observed": c.get("observed"),
                 "expected": c.get("expected"),
@@ -332,7 +358,7 @@ class MultiqcModule(BaseMultiqcModule):
 
     def _site_allele_table(self, run):
         rows = {}
-        for r in run.get("top_site_alleles", []):
+        for r in run.get("top_site_alleles") or []:
             name = (
                 r.get("site_allele")
                 or f"{r.get('contig')}:{r.get('pos')} {r.get('ref')}>{r.get('alt')}"
@@ -419,3 +445,7 @@ def _fmt(v):
 
 def _fmt_p(v):
     return f"{v:.2e}" if _finite(v) else "NA"
+
+
+def _fmt_count(v):
+    return f"{v:,.0f}" if _finite(v) else "NA"

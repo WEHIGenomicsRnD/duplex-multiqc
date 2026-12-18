@@ -1,4 +1,5 @@
 import json
+import logging
 import shutil
 from pathlib import Path
 
@@ -273,6 +274,18 @@ def _run_duplex_recurrence(data_dir: Path):
     return report.modules
 
 
+def _table_column(table_id, metric):
+    """The values of one column of a rendered table, by row name."""
+    sections = report.plot_by_id[table_id].datasets[0].dt.section_by_id.values()
+    return {
+        row.sample: row.data[metric].raw
+        for section in sections
+        for rows in section.rows_by_sgroup.values()
+        for row in rows
+        if metric in row.data
+    }
+
+
 def test_duplex_recurrence_module(tmp_path):
     """A run of six samples: per-sample sections, the chance plot and the site-allele table."""
     (tmp_path / "duplex_recurrence.json").write_text(json.dumps(_recurrence()))
@@ -304,19 +317,11 @@ def test_duplex_recurrence_module(tmp_path):
     ]
     # bar plots keep their rows bottom-up: m = 1 is drawn first, at the top
     assert chance.datasets[0].samples[::-1] == [f"m = {m}" for m in range(1, 7)]
-    # the site-allele table: at most 50 rows, the statuses of the fixture's planted artefact and variant
-    table_rows = (
-        report.plot_by_id["duplex_recurrence_site_alleles_table"]
-        .datasets[0]
-        .all_samples
-    )
-    assert 0 < len(table_rows) <= 50
-    statuses = {
-        r["site_allele"]: r["status"] for r in _recurrence()["run"]["top_site_alleles"]
-    }
-    assert (
-        "excluded" in statuses.values() and "possible_real_variant" in statuses.values()
-    )
+    # the site-allele table: at most 50 rows, with the fixture's planted variant and artefact in it
+    statuses = _table_column("duplex_recurrence_site_alleles_table", "status")
+    assert 0 < len(statuses) <= 50
+    assert statuses["chr1:2002 G>A"] == "possible_real_variant"
+    assert statuses["chr1:1002 A>G"] == "excluded"
 
 
 def test_duplex_recurrence_general_stats(tmp_path):
@@ -376,9 +381,82 @@ def test_duplex_recurrence_ignores_other_json(tmp_path):
     assert not _run_duplex_recurrence(tmp_path)
 
 
-def test_duplex_recurrence_skips_malformed_file(tmp_path):
-    (tmp_path / "duplex_recurrence.json").write_text("[]")
+def _non_dict_by_k_row(d):
+    d["samples"]["S1"]["by_k"].append("x")
+
+
+def _non_dict_chance_row(d):
+    d["run"]["chance"].append(1)
+
+
+@pytest.mark.parametrize("content", ["[]", _non_dict_by_k_row, _non_dict_chance_row])
+def test_duplex_recurrence_skips_malformed_file(tmp_path, content):
+    if callable(content):
+        d = _recurrence()
+        content(d)
+        content = json.dumps(d)
+    (tmp_path / "duplex_recurrence.json").write_text(content)
     assert not _run_duplex_recurrence(tmp_path)
+
+
+def test_duplex_recurrence_tolerates_null_run_fields(tmp_path):
+    """Null counts read NA, and null lists or a chance row without m are drawn without them."""
+    d = _recurrence()
+    for k in ["tested", "excluded_positions", "possible_real_variants"]:
+        d["run"][k] = None
+    del d["run"]["chance"][0]["m"]
+    (tmp_path / "duplex_recurrence.json").write_text(json.dumps(d))
+
+    module = _run_duplex_recurrence(tmp_path)[0]
+
+    sections = {str(s.anchor): s for s in module.sections}
+    assert (
+        "summed over the NA site-alleles"
+        in sections["duplex_recurrence_chance"].description
+    )
+    assert "(NA positions)" in sections["duplex_recurrence_site_alleles"].description
+    chance = report.plot_by_id["duplex_recurrence_chance_plot"]
+    assert chance.datasets[0].samples[::-1] == [f"m = {m}" for m in range(2, 7)]
+
+
+def test_duplex_recurrence_excludelist_source_is_not_a_check(tmp_path):
+    """Not yes/no, which MultiQC's default table rules would badge as a passed or failed check."""
+    (tmp_path / "duplex_recurrence.json").write_text(json.dumps(_recurrence()))
+
+    _run_duplex_recurrence(tmp_path)
+
+    sources = _table_column("duplex_recurrence_by_sample_table", "excludelist_source")
+    assert sources == {
+        "S1": "source",
+        "S2": "source",
+        "S3": "source",
+        "S4": "source",
+        "S5": "–",
+        "S6": "–",
+    }
+
+
+def test_duplex_recurrence_warns_on_sample_in_two_files(tmp_path, caplog):
+    """Two runs with the same sample names: the results are merged, with a warning per sample."""
+    for run in ["run1", "run2"]:
+        (tmp_path / run).mkdir()
+        (tmp_path / run / "duplex_recurrence.json").write_text(
+            json.dumps(_recurrence())
+        )
+
+    # MultiQC's logging setup keeps the module's records from the root logger, so listen on it directly
+    module_log = logging.getLogger(
+        "duplex_multiqc.modules.duplex_recurrence.duplex_recurrence"
+    )
+    module_log.addHandler(caplog.handler)
+    try:
+        _run_duplex_recurrence(tmp_path)
+    finally:
+        module_log.removeHandler(caplog.handler)
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert sum("Sample S1 is in more than one file" in w for w in warnings) == 1
+    assert any("for one run only, from" in w for w in warnings)
 
 
 def test_duplex_recurrence_comes_after_duplex_errors(tmp_path):
